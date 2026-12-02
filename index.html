@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Markdown Viewer</title>
+  <title>Markdown Vue</title>
   <!-- Marked.js for MD parsing -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <!-- Highlight.js for code syntax highlighting -->
@@ -43,51 +43,123 @@
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
+      overflow: hidden;
+      transition: width 0.2s ease, border-color 0.2s ease;
+    }
+
+    #sidebar.collapsed {
+      width: 0 !important;
+      border-right-color: transparent;
+    }
+
+    .sidebar-inner {
+      width: var(--sidebar-width);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
     }
 
     .sidebar-header {
-      padding: 16px;
+      padding: 14px 16px;
       border-bottom: 1px solid var(--border-color);
       display: flex;
       flex-direction: column;
+      gap: 10px;
+    }
+
+    .sidebar-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
     }
 
     .sidebar-header h2 {
-      font-size: 1.1rem;
+      font-size: 1rem;
       font-weight: 600;
       color: #f0f6fc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .btn-group {
+    .icon-toolbar {
       display: flex;
       gap: 6px;
     }
 
-    .btn {
-      flex: 1;
-      padding: 8px 10px;
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 34px;
+      min-width: 34px;
+      padding: 0;
       background-color: #21262d;
       color: var(--text-main);
       border: 1px solid var(--border-color);
       border-radius: 6px;
       cursor: pointer;
-      font-size: 0.8rem;
-      transition: background-color 0.2s, border-color 0.2s;
-      text-align: center;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
     }
 
-    .btn:hover {
+    .icon-toolbar .icon-btn {
+      flex: 1;
+    }
+
+    .icon-btn:hover:not(:disabled) {
       background-color: #30363d;
       border-color: var(--text-muted);
     }
 
-    .btn-danger {
+    .icon-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .icon-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background-color: rgba(56, 139, 253, 0.12);
+    }
+
+    .icon-btn-ghost {
+      background-color: transparent;
+      border-color: transparent;
+      color: var(--text-muted);
+    }
+
+    .icon-btn-ghost:hover:not(:disabled) {
+      background-color: rgba(177, 186, 196, 0.12);
+      border-color: transparent;
+      color: var(--text-main);
+    }
+
+    .icon-btn-danger {
       color: #f85149;
     }
-    .btn-danger:hover {
+
+    .icon-btn-danger:hover:not(:disabled) {
       background-color: rgba(248, 81, 73, 0.15);
       border-color: #f85149;
+    }
+
+    /* Floating Expand Sidebar Button */
+    #btn-expand-sidebar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-8px);
+      transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    #btn-expand-sidebar.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
     }
 
     #file-list {
@@ -101,7 +173,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
+      padding: 7px 12px;
       cursor: pointer;
       font-size: 0.9rem;
       color: var(--text-muted);
@@ -129,16 +201,19 @@
       font-weight: 500;
     }
 
-    /* Sidebar Action Button */
+    /* Sidebar Item Action Icon Button */
     .btn-item-action {
       opacity: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
       background-color: #21262d;
       color: var(--text-main);
       border: 1px solid var(--border-color);
-      padding: 3px 8px;
-      border-radius: 4px;
+      border-radius: 5px;
       cursor: pointer;
-      font-size: 0.75rem;
       transition: all 0.15s ease;
       flex-shrink: 0;
     }
@@ -167,9 +242,10 @@
     #main {
       flex-grow: 1;
       overflow-y: auto;
-      padding: 40px;
+      padding: 40px 56px;
       display: flex;
       justify-content: center;
+      position: relative;
     }
 
     #editor-wrapper {
@@ -282,7 +358,6 @@
       display: none;
       flex-direction: column;
       gap: 8px;
-      margin-top: 10px;
       padding: 10px;
       background-color: #21262d;
       border: 1px solid var(--border-color);
@@ -322,47 +397,127 @@
       outline: none;
       border-color: var(--accent);
     }
+
+    #btn-theme-reset {
+      width: 100%;
+      margin-top: 4px;
+    }
   </style>
 </head>
 <body>
 
+  <!-- Floating button to reopen collapsed sidebar -->
+  <button class="icon-btn" id="btn-expand-sidebar" title="Expand Sidebar" aria-label="Expand Sidebar">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="18" height="18" x="3" y="3" rx="2"/>
+      <path d="M9 3v18"/>
+      <path d="m14 9 3 3-3 3"/>
+    </svg>
+  </button>
+
   <aside id="sidebar">
-    <div class="sidebar-header">
-      <h2>Markdown Viewer</h2>
-      <div class="btn-group">
-        <button class="btn" id="btn-pick">📁 Open Folder</button>
-        <button class="btn btn-danger" id="btn-clear" title="Clear cached files">Clear Storage</button>
+    <div class="sidebar-inner">
+      <div class="sidebar-header">
+        <div class="sidebar-top-row">
+          <h2>Markdown Vue</h2>
+          <button class="icon-btn icon-btn-ghost" id="btn-collapse-sidebar" title="Collapse Sidebar" aria-label="Collapse Sidebar">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="18" x="3" y="3" rx="2"/>
+              <path d="M9 3v18"/>
+              <path d="m16 15-3-3 3-3"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="icon-toolbar">
+          <button class="icon-btn" id="btn-new-file" title="New Markdown File" aria-label="New Markdown File">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+              <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+              <path d="M9 15h6"/>
+              <path d="M12 18v-6"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btn-pick" title="Open Folder" aria-label="Open Folder">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btn-export" title="Export .md to Desktop" aria-label="Export .md to Desktop" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" x2="12" y1="15" y2="3"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btn-theme-toggle" title="Theme Settings" aria-label="Theme Settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+            </svg>
+          </button>
+          <button class="icon-btn icon-btn-danger" id="btn-clear" title="Clear Storage" aria-label="Clear Storage">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/>
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+              <line x1="10" x2="10" y1="11" y2="17"/>
+              <line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="theme-panel">
+          <div class="theme-row"><span>Bg Primary</span> <input type="color" id="input-bg-primary"></div>
+          <div class="theme-row"><span>Bg Secondary</span> <input type="color" id="input-bg-secondary"></div>
+          <div class="theme-row"><span>Border Color</span> <input type="color" id="input-border-color"></div>
+          <div class="theme-row"><span>Text Main</span> <input type="color" id="input-text-main"></div>
+          <div class="theme-row"><span>Text Muted</span> <input type="color" id="input-text-muted"></div>
+          <div class="theme-row"><span>Accent Color</span> <input type="color" id="input-accent"></div>
+          <div class="theme-row"><span>Sidebar (px)</span> <input type="number" id="input-sidebar-width" min="150" max="800"></div>
+          <button class="icon-btn" id="btn-theme-reset" title="Reset Theme to Defaults" aria-label="Reset Theme to Defaults">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+          </button>
+        </div>
+        <input type="file" id="folder-input" webkitdirectory directory multiple>
       </div>
-      <div class="btn-group" style="margin-top: 8px;">
-        <button class="btn" id="btn-theme-toggle">🎨 Theme Settings</button>
-      </div>
-      <div id="theme-panel">
-        <div class="theme-row"><span>Bg Primary</span> <input type="color" id="input-bg-primary"></div>
-        <div class="theme-row"><span>Bg Secondary</span> <input type="color" id="input-bg-secondary"></div>
-        <div class="theme-row"><span>Border Color</span> <input type="color" id="input-border-color"></div>
-        <div class="theme-row"><span>Text Main</span> <input type="color" id="input-text-main"></div>
-        <div class="theme-row"><span>Text Muted</span> <input type="color" id="input-text-muted"></div>
-        <div class="theme-row"><span>Accent Color</span> <input type="color" id="input-accent"></div>
-        <div class="theme-row"><span>Sidebar (px)</span> <input type="number" id="input-sidebar-width" min="150" max="800"></div>
-        <button class="btn" id="btn-theme-reset" style="margin-top: 8px;">Reset to Defaults</button>
-      </div>
-      <input type="file" id="folder-input" webkitdirectory directory multiple>
+
+      <ul id="file-list">
+        <li class="file-item" style="pointer-events: none;">Initializing storage...</li>
+      </ul>
     </div>
-    <ul id="file-list">
-      <li class="file-item" style="pointer-events: none;">Initializing storage...</li>
-    </ul>
   </aside>
 
   <main id="main">
     <div id="editor-wrapper">
       <article id="content">
-        <div class="placeholder">Select a Markdown file from the sidebar to view.</div>
+        <div class="placeholder">Select a Markdown file from the sidebar to view, or create a new one.</div>
       </article>
       <textarea id="editor-textarea" placeholder="Type Markdown here..."></textarea>
     </div>
   </main>
 
   <script>
+    // --- SVG Icons ---
+    const ICON_EDIT = `
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+        <path d="m15 5 4 4"/>
+      </svg>`;
+
+    const ICON_SAVE = `
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+        <polyline points="17 21 17 13 7 13 7 21"/>
+        <polyline points="7 3 7 8 15 8"/>
+      </svg>`;
+
     // --- IndexedDB Persistence Manager ---
     const DB_NAME = 'MDViewerDB';
     const STORE_NAME = 'markdown_files';
@@ -414,6 +569,21 @@
       });
     }
 
+    // --- Sidebar Collapse Manager ---
+    const sidebarEl = document.getElementById('sidebar');
+    const btnCollapseSidebar = document.getElementById('btn-collapse-sidebar');
+    const btnExpandSidebar = document.getElementById('btn-expand-sidebar');
+
+    function setSidebarCollapsed(collapsed) {
+      sidebarEl.classList.toggle('collapsed', collapsed);
+      btnExpandSidebar.classList.toggle('visible', collapsed);
+      localStorage.setItem('sidebar_collapsed', collapsed ? 'true' : 'false');
+    }
+
+    btnCollapseSidebar.addEventListener('click', () => setSidebarCollapsed(true));
+    btnExpandSidebar.addEventListener('click', () => setSidebarCollapsed(false));
+    setSidebarCollapsed(localStorage.getItem('sidebar_collapsed') === 'true');
+
     // --- Markdown & UI Core ---
     marked.setOptions({
       highlight: function(code, lang) {
@@ -429,12 +599,96 @@
     const contentEl = document.getElementById('content');
     const textareaEl = document.getElementById('editor-textarea');
     const folderInput = document.getElementById('folder-input');
+    const btnNewFile = document.getElementById('btn-new-file');
     const btnPick = document.getElementById('btn-pick');
+    const btnExport = document.getElementById('btn-export');
     const btnClear = document.getElementById('btn-clear');
 
     let cacheMap = {}; // name -> content
     let currentFileName = null;
     let isEditing = false;
+
+    function updateExportButtonState() {
+      btnExport.disabled = !currentFileName;
+    }
+
+    // --- Create New Markdown File ---
+    btnNewFile.addEventListener('click', async () => {
+      if (isEditing) {
+        await saveAndExitEditMode();
+      }
+
+      const rawName = prompt('Enter new Markdown filename:', 'untitled.md');
+      if (!rawName) return;
+
+      let filename = rawName.trim();
+      if (!filename) return;
+      if (!filename.toLowerCase().endsWith('.md')) {
+        filename += '.md';
+      }
+
+      if (cacheMap[filename] !== undefined) {
+        alert(`"${filename}" already exists. Opening it instead.`);
+        selectFile(filename);
+        return;
+      }
+
+      const baseTitle = filename.replace(/\.md$/i, '');
+      const initialContent = `# ${baseTitle}\n\n`;
+
+      cacheMap[filename] = initialContent;
+      await saveFileToDB(filename, initialContent);
+      localStorage.setItem('last_active_file', filename);
+
+      renderFileList(Object.keys(cacheMap));
+      selectFile(filename);
+      enterEditMode();
+    });
+
+    // --- Export Current Markdown File to Desktop ---
+    btnExport.addEventListener('click', async () => {
+      if (!currentFileName) return;
+
+      // Capture latest text if currently editing
+      if (isEditing) {
+        cacheMap[currentFileName] = textareaEl.value;
+        await saveFileToDB(currentFileName, textareaEl.value);
+      }
+
+      const content = cacheMap[currentFileName] || '';
+
+      // Prefer native Save File Picker (defaults to Desktop)
+      if ('showSaveFilePicker' in window) {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: currentFileName,
+            startIn: 'desktop',
+            types: [{
+              description: 'Markdown File',
+              accept: { 'text/markdown': ['.md'] }
+            }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          return;
+        } catch (e) {
+          if (e.name === 'AbortError') return; // User cancelled dialog
+          console.warn('Save File Picker failed, falling back to browser download', e);
+        }
+      }
+
+      // Fallback browser download
+      const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = currentFileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
 
     // Pick Folder Button Logic
     btnPick.addEventListener('click', async () => {
@@ -492,7 +746,8 @@
     // Auto-discover files if running on a local web server (http/https)
     async function autoDiscoverServerFiles() {
       if (location.protocol === 'file:') {
-        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">No files in local storage.<br><br>Click "Open Folder" to pick markdown files.</li>';
+        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">No files in local storage.<br><br>Create a new file or open a folder.</li>';
+        updateExportButtonState();
         return;
       }
 
@@ -515,14 +770,16 @@
           }
           await loadStoredFiles();
         } else {
-          fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">No .md files found in local storage or server root.</li>';
+          fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">No .md files found.<br><br>Create a new file or open a folder.</li>';
+          updateExportButtonState();
         }
       } catch (e) {
-        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">Click "Open Folder" to load and save files locally.</li>';
+        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">Create a new file or open a folder to begin.</li>';
+        updateExportButtonState();
       }
     }
 
-    // Render file list with inline Edit/Save button on active item
+    // Render file list with inline icon Edit/Save button on active item
     function renderFileList(filenames) {
       fileListEl.innerHTML = '';
       const lastActive = localStorage.getItem('last_active_file');
@@ -539,10 +796,12 @@
 
         const actionBtn = document.createElement('button');
         actionBtn.className = 'btn-item-action';
-        actionBtn.textContent = '✏️ Edit';
+        actionBtn.innerHTML = ICON_EDIT;
+        actionBtn.title = 'Edit';
+        actionBtn.setAttribute('aria-label', 'Edit');
 
         actionBtn.onclick = async (e) => {
-          e.stopPropagation(); // Stop click from triggering parent li.onclick
+          e.stopPropagation();
           if (!isEditing) {
             enterEditMode();
           } else {
@@ -553,7 +812,6 @@
         li.onclick = async () => {
           if (currentFileName === name) return;
 
-          // Auto-save current active file before switching away
           if (isEditing) {
             await saveAndExitEditMode();
           }
@@ -568,16 +826,20 @@
         fileListEl.appendChild(li);
       });
 
-      if (targetToSelect && cacheMap[targetToSelect]) {
+      if (targetToSelect && cacheMap[targetToSelect] !== undefined) {
         selectFile(targetToSelect);
       } else if (filenames.length > 0) {
         selectFile(filenames[0]);
+      } else {
+        currentFileName = null;
+        updateExportButtonState();
       }
     }
 
     function selectFile(filename) {
       currentFileName = filename;
       localStorage.setItem('last_active_file', filename);
+      updateExportButtonState();
 
       document.querySelectorAll('.file-item').forEach(el => {
         if (el.dataset.filename === filename) {
@@ -604,7 +866,9 @@
         activeLi.classList.add('editing');
         const btn = activeLi.querySelector('.btn-item-action');
         if (btn) {
-          btn.textContent = '💾 Save';
+          btn.innerHTML = ICON_SAVE;
+          btn.title = 'Save';
+          btn.setAttribute('aria-label', 'Save');
           btn.classList.add('save-mode');
         }
       }
@@ -622,12 +886,13 @@
       textareaEl.style.display = 'none';
       contentEl.style.display = 'block';
 
-      // Reset all file item button states
       document.querySelectorAll('.file-item').forEach(el => {
         el.classList.remove('editing');
         const btn = el.querySelector('.btn-item-action');
         if (btn) {
-          btn.textContent = '✏️ Edit';
+          btn.innerHTML = ICON_EDIT;
+          btn.title = 'Edit';
+          btn.setAttribute('aria-label', 'Edit');
           btn.classList.remove('save-mode');
         }
       });
@@ -649,10 +914,15 @@
         await clearDB();
         localStorage.removeItem('last_active_file');
         cacheMap = {};
+        if (isEditing) {
+          isEditing = false;
+          textareaEl.style.display = 'none';
+          contentEl.style.display = 'block';
+        }
         currentFileName = null;
-        if (isEditing) await saveAndExitEditMode();
-        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">Storage cleared.<br><br>Click "Open Folder" to load files.</li>';
-        contentEl.innerHTML = '<div class="placeholder">Select a Markdown file from the sidebar to view.</div>';
+        updateExportButtonState();
+        fileListEl.innerHTML = '<li class="file-item" style="pointer-events:none;">Storage cleared.<br><br>Create a new file or open a folder.</li>';
+        contentEl.innerHTML = '<div class="placeholder">Select a Markdown file from the sidebar to view, or create a new one.</div>';
       }
     });
 
@@ -672,7 +942,9 @@
     ];
 
     btnThemeToggle.addEventListener('click', () => {
-      themePanel.style.display = themePanel.style.display === 'flex' ? 'none' : 'flex';
+      const isOpen = themePanel.style.display === 'flex';
+      themePanel.style.display = isOpen ? 'none' : 'flex';
+      btnThemeToggle.classList.toggle('active', !isOpen);
     });
 
     function applyTheme() {
@@ -702,10 +974,8 @@
       applyTheme();
     });
 
-    // Initialize theme on load
+    // Initialize theme and files on load
     applyTheme();
-
-    // Initialize on load
     loadStoredFiles();
   </script>
 </body>
